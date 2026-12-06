@@ -5,15 +5,17 @@
     template: `
       <div class="panel-page">
         <h2 style="margin-top:0">可调度队列</h2>
-        <p class="lot-meta">仅可调度栏批次出现在此；试磨批次禁止标可售色号。</p>
+        <p class="lot-meta">仅可调度栏批次出现在此；试磨批次禁止标可售色号。
+          二号釜的影子排队条属于釜牌队列，<b>不会</b>裂成本调度队的第二支队。</p>
         <table class="table-mini panel-card" style="display:block;overflow:auto">
           <thead>
-            <tr><th>批号</th><th>色相</th><th>标签</th><th>优先级</th><th>操作</th></tr>
+            <tr><th>批号</th><th>色相</th><th>釜号</th><th>标签</th><th>优先级</th><th>操作</th></tr>
           </thead>
           <tbody>
             <tr v-for="row in queue" :key="row.lot_id">
               <td>{{ row.lot_code }}</td>
               <td>{{ row.hue_name }}</td>
+              <td>{{ row.kettle_no || '—' }}</td>
               <td>{{ row.label }}</td>
               <td>{{ row.priority }}</td>
               <td>

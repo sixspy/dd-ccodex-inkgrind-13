@@ -5,6 +5,12 @@
       "password": "mixer01",
       "display_name": "研磨员一号",
       "role": "operator"
+    },
+    {
+      "username": "mixer02",
+      "password": "mixer02",
+      "display_name": "研磨员二号",
+      "role": "operator"
     }
   ],
   "kettles": [

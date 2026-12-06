@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.auth_session import require_user
+from backend.cut_stubs.dual_grind_kettle_claim import occupancy_grid
 from backend.cut_stubs.fineness_block_release import FinenessGateError, assert_fineness_before_release
 from backend.cut_stubs.release_dual_stamp import DualStampError, assert_dual_stamp_on_release
 from backend.cut_stubs.swatch_before_lock import SwatchLockGateError
@@ -107,6 +108,9 @@ def get_board(
     return {
         "columns": columns,
         "stats": stats,
+        # inkgrind-13：研磨看板的釜占用格——每釜亮格对应唯一 effective 牌，
+        # shadow 排队条单独成区；dual_lit=True 即「二号釜双格都亮」故障信号。
+        "kettle_occupancy": occupancy_grid(db.conn),
         "theme": {"accent": "amber-violet", "layout": "kanban"},
     }
 

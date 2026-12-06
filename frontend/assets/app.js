@@ -35,6 +35,11 @@ const LoginView = {
           </div>
           <button class="btn primary" type="submit" style="width:100%;margin-top:0.75rem">进入看板</button>
         </form>
+        <div class="login-hint">
+          <p>inkgrind-13 双工票身份（抢二号釜）：</p>
+          <p><b>mixer01 / mixer01</b>（研磨员一号 · 工票甲）</p>
+          <p><b>mixer02 / mixer02</b>（研磨员二号 · 工票乙）</p>
+        </div>
       </div>
     </div>
   `,
@@ -153,11 +158,43 @@ const MotionCard = {
 
 const KanbanBoard = {
   components: { LotDrawer, MotionCard },
-  props: ["columns", "selectedId", "selectedLot", "busy", "summary"],
+  props: ["columns", "selectedId", "selectedLot", "busy", "summary", "occupancy"],
   emits: ["select", "advance", "fineness", "viscosity", "stamp", "refresh", "create"],
   template: `
     <div class="main-area">
       <div class="kanban-wrap">
+        <div class="kettle-occupancy" v-if="occupancy && occupancy.length">
+          <div class="occ-head">
+            <h3>分散釜占用格</h3>
+            <span class="lot-meta">一釜一张牌 · 亮灯=已生效正式牌 · 虚线条=影子排队（不冒充已占）</span>
+          </div>
+          <div class="occ-grid">
+            <div class="occ-kettle" v-for="k in occupancy" :key="k.kettle_no"
+                 :class="{ 'occ-dual': k.dual_lit, 'occ-idle': !k.lit_count }">
+              <div class="occ-kettle-title">{{ k.label }}（{{ k.kettle_no }}号釜）</div>
+              <div class="occ-lamps">
+                <span v-if="!k.lit_cells.length" class="occ-lamp occ-lamp-off">
+                  <i class="lamp-dot"></i>空闲
+                </span>
+                <span v-for="c in k.lit_cells" :key="c.card_no" class="occ-lamp occ-lamp-on"
+                      :title="c.card_no + ' · ' + (c.claimed_by || '')">
+                  <i class="lamp-dot"></i>{{ c.lot_code || ('批次' + c.lot_id) }}
+                </span>
+              </div>
+              <div class="occ-queue" v-if="k.shadow_strips.length">
+                <span class="occ-queue-badge">影子排队 {{ k.queue_count }}</span>
+                <span v-for="s in k.shadow_strips" :key="s.card_no" class="occ-shadow">
+                  {{ s.queue_pos }}. {{ s.lot_code || ('批次' + s.lot_id) }}
+                  <em>（{{ s.claimed_by_name || s.claimed_by || '未知' }}）</em>
+                </span>
+              </div>
+              <div class="occ-wash" v-if="!k.wash_complete">
+                <span class="tag warn">清洗未完成 · 禁挂牌</span>
+              </div>
+              <div class="occ-dual-flag" v-if="k.dual_lit">⚠ 双格都亮：双牌故障</div>
+            </div>
+          </div>
+        </div>
         <div class="stats-rail" style="max-width:520px">
           <div class="stat-chip" v-for="s in summary.columns" :key="s.name">
             <strong>{{ s.count }}</strong>{{ s.name }}
@@ -213,6 +250,7 @@ createApp({
     const loginError = ref("");
     const tab = ref("board");
     const columns = ref([]);
+    const occupancy = ref([]);
     const selectedId = ref(null);
     const selectedLot = ref(null);
     const busy = ref(false);
@@ -263,6 +301,7 @@ createApp({
     async function refreshBoard() {
       const data = await InkApi.board();
       columns.value = data.columns || [];
+      occupancy.value = data.kettle_occupancy || [];
       try {
         summary.value = await InkApi.reportSummary();
       } catch (e) {
@@ -364,6 +403,7 @@ createApp({
       loginError,
       tab,
       columns,
+      occupancy,
       selectedId,
       selectedLot,
       busy,
@@ -405,6 +445,7 @@ createApp({
       <kanban-board
         v-if="tab === 'board'"
         :columns="columns"
+        :occupancy="occupancy"
         :selected-id="selectedId"
         :selected-lot="selectedLot"
         :busy="busy"

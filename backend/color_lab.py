@@ -12,7 +12,7 @@ from backend.auth_session import require_user
 from backend.cut_stubs.slurry_barrel_source import BarrelSourceError, assert_barrel_base_ink_matches
 from backend.cut_stubs.swatch_before_lock import SwatchLockGateError, assert_swatch_before_formula_lock, swatch_delta_e
 from backend.cut_stubs.wrong_tint_reversal import TintCorrectionError, assert_correction_mode_chosen
-from backend.sqlite_boot import Database, fetch_one, get_database
+from backend.sqlite_boot import Database, fetch_all, fetch_one, get_database
 
 router = APIRouter(tags=["lab"])
 
@@ -102,6 +102,29 @@ def compare_swatch(
     db.conn.commit()
     sw = fetch_one(db.conn, "SELECT * FROM swatch_board WHERE lot_id=?", (body.lot_id,))
     return {"swatch": sw, "approved": approved, "delta_e": delta}
+
+
+@router.get("/api/lab/swatches")
+def list_swatch_cards(
+    user: dict[str, Any] = Depends(require_user),
+    db: Database = Depends(get_database),
+) -> dict[str, Any]:
+    """色样实验室牌卡册：每张工票（批次）各开一张色样卡，互不串写。
+
+    swatch_board.lot_id 有 UNIQUE 约束，比对按 lot_id upsert；
+    本接口把每张卡连同批号/釜号一并列出，供五页对照时核对。
+    """
+    rows = fetch_all(
+        db.conn,
+        """
+        SELECT s.id AS swatch_id, s.lot_id, s.approved, s.delta_e, s.compared_at,
+               l.lot_code, l.hue_name, l.board_column, l.kettle_no
+        FROM swatch_board s
+        JOIN ink_lots l ON l.id = s.lot_id
+        ORDER BY s.id DESC
+        """,
+    )
+    return {"swatches": rows}
 
 
 class LockFormulaBody(BaseModel):

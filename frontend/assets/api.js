@@ -85,6 +85,21 @@
         body: JSON.stringify(payload),
       });
     },
+    claimKettle(kettleNo, payload) {
+      return request("/api/kettles/" + kettleNo + "/claim", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+    kettleClaims(kettleNo) {
+      return request("/api/kettles/" + kettleNo + "/claims");
+    },
+    releaseKettleClaim(kettleNo, lotId) {
+      return request("/api/kettles/" + kettleNo + "/claim/release", {
+        method: "POST",
+        body: JSON.stringify({ lot_id: lotId == null ? null : lotId }),
+      });
+    },
     compareSwatch(payload) {
       return request("/api/lab/swatch", { method: "POST", body: JSON.stringify(payload) });
     },
@@ -96,6 +111,9 @@
     },
     palette() {
       return request("/api/lab/palette");
+    },
+    labSwatches() {
+      return request("/api/lab/swatches");
     },
     viscosity(payload) {
       return request("/api/viscosity/reading", {

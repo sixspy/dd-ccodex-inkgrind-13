@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Generator, Iterable
 
 _CONN_LOCK = threading.Lock()
-_SCHEMA_VERSION = 4
+_SCHEMA_VERSION = 5
 
 DEFAULT_DB = os.environ.get(
     "INKGRIND_DB",
@@ -194,6 +194,36 @@ DDL_STATEMENTS: tuple[str, ...] = (
     """
     CREATE INDEX IF NOT EXISTS idx_feed_kettle ON feed_registrations(kettle_no);
     """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_feed_lot ON feed_registrations(lot_id);
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS kettle_claim_cards (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        card_no TEXT NOT NULL UNIQUE,
+        kettle_no INTEGER NOT NULL,
+        lot_id INTEGER NOT NULL,
+        policy TEXT NOT NULL DEFAULT 'jia',
+        state TEXT NOT NULL DEFAULT 'effective',
+        queue_pos INTEGER,
+        channel TEXT,
+        claimed_by TEXT,
+        claimed_by_name TEXT,
+        detail TEXT,
+        created_at TEXT NOT NULL,
+        promoted_at TEXT,
+        released_at TEXT,
+        FOREIGN KEY (lot_id) REFERENCES ink_lots(id)
+    );
+    """,
+    """
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_kettle_effective_card
+        ON kettle_claim_cards(kettle_no) WHERE state='effective';
+    """,
+    """
+    CREATE INDEX IF NOT EXISTS idx_claim_cards_kettle_state
+        ON kettle_claim_cards(kettle_no, state, id);
+    """,
 )
 
 
@@ -363,6 +393,18 @@ def ensure_bootstrap(conn: sqlite3.Connection) -> None:
             VALUES(?,?,?,?,?)
             """,
             ("mixer01", password_digest("mixer01"), "研磨员一号", "operator", now),
+        )
+        conn.commit()
+    # inkgrind-13 决斗需要两张工票各有身份：二号研磨员 mixer02
+    existing_02 = fetch_one(conn, "SELECT id FROM users WHERE username=?", ("mixer02",))
+    if existing_02 is None:
+        now = _utc_now()
+        conn.execute(
+            """
+            INSERT INTO users(username,password_hash,display_name,role,created_at)
+            VALUES(?,?,?,?,?)
+            """,
+            ("mixer02", password_digest("mixer02"), "研磨员二号", "operator", now),
         )
         conn.commit()
     load_seed_json(conn)

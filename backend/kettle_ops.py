@@ -6,15 +6,25 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from backend.auth_session import require_user
 from backend.cut_stubs.dual_feed_race import DualFeedRaceError, assert_single_channel_feed
-from backend.cut_stubs.dual_grind_kettle_claim import KettleClaimError, assert_kettle_not_double_claimed
+from backend.cut_stubs.dual_grind_kettle_claim import (
+    POLICY_JIA,
+    KettleClaimError,
+    apply_claim_locked,
+    claim_transaction,
+    issue_claim,
+    list_claim_cards,
+    release_claim,
+)
 from backend.cut_stubs.feed_solvent_same_pen import SamePenAlignError, assert_wet_and_solvent_same_pen
 from backend.cut_stubs.kettle_align_feed import KettleAlignError, assert_kettle_aligned_for_feed
 from backend.cut_stubs.solvent_valve_grind_timer import SolventValveTimerError, assert_valve_before_grind_timer
-from backend.sqlite_boot import Database, fetch_all, fetch_one, get_database
+from backend.cut_stubs.wash_before_next_hue import WashGateError, assert_kettle_wash_ready
+from backend.sqlite_boot import Database, connect, fetch_all, fetch_one, get_database
 
 router = APIRouter(tags=["kettles"])
 
@@ -92,38 +102,150 @@ def register_feed(
         assert_wet_and_solvent_same_pen(
             body.wet_weight_g, body.solvent_reduction_g, body.same_pen_aligned
         )
-        assert_kettle_not_double_claimed(kettle, body.lot_id)
-    except (KettleAlignError, DualFeedRaceError, SamePenAlignError, KettleClaimError) as exc:
+        assert_kettle_wash_ready(kettle)
+    except (KettleAlignError, DualFeedRaceError, SamePenAlignError, WashGateError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     ch = body.channel.upper()
     ch_field = "channel_a_open" if ch == "A" else "channel_b_open"
     now = _now()
-    db.conn.execute(
-        """
-        INSERT INTO feed_registrations(
-            kettle_no,lot_id,channel,wet_weight_g,solvent_reduction_g,recorded_at,same_pen_aligned
-        ) VALUES(?,?,?,?,?,?,?)
-        """,
-        (
-            kettle_no,
-            body.lot_id,
-            ch,
-            body.wet_weight_g,
-            body.solvent_reduction_g,
-            now,
-            1 if body.same_pen_aligned else 0,
+    # 甲口径原子发牌：投料登记 + 通道关闭 + 占釜牌 + 釜况/批次釜号
+    # 绑在同一数据库事务；抢釜落败时整笔回滚，投料行与正式占用行都零改。
+    claim_outcome = ""
+    claim_conn = connect(db.path)
+    try:
+        with claim_transaction(claim_conn):
+            claim_conn.execute(
+                """
+                INSERT INTO feed_registrations(
+                    kettle_no,lot_id,channel,wet_weight_g,solvent_reduction_g,recorded_at,same_pen_aligned
+                ) VALUES(?,?,?,?,?,?,?)
+                """,
+                (
+                    kettle_no,
+                    body.lot_id,
+                    ch,
+                    body.wet_weight_g,
+                    body.solvent_reduction_g,
+                    now,
+                    1 if body.same_pen_aligned else 0,
+                ),
+            )
+            claim_conn.execute(
+                f"UPDATE kettle_units SET {ch_field}=0 WHERE kettle_no=?",
+                (kettle_no,),
+            )
+            claim_result = apply_claim_locked(
+                claim_conn,
+                kettle_no=kettle_no,
+                lot_id=body.lot_id,
+                policy=POLICY_JIA,
+                actor_username=user["username"],
+                actor_display=user.get("display_name", ""),
+                channel=ch,
+                now=now,
+            )
+            claim_outcome = claim_result["outcome"]
+    except KettleClaimError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    finally:
+        claim_conn.close()
+    return {
+        "status": "recorded",
+        "claim_outcome": claim_outcome,
+        "kettle": kettle_dict(
+            fetch_one(db.conn, "SELECT * FROM kettle_units WHERE kettle_no=?", (kettle_no,))
         ),
-    )
-    db.conn.execute(
-        f"UPDATE kettle_units SET {ch_field}=0, occupied_lot_id=? WHERE kettle_no=?",
-        (body.lot_id, kettle_no),
-    )
-    db.conn.execute(
-        "UPDATE ink_lots SET kettle_no=?, updated_at=? WHERE id=?",
-        (kettle_no, now, body.lot_id),
-    )
-    db.conn.commit()
-    return {"status": "recorded", "kettle": kettle_dict(fetch_one(db.conn, "SELECT * FROM kettle_units WHERE kettle_no=?", (kettle_no,)))}
+    }
+
+
+class ClaimBody(BaseModel):
+    lot_id: int
+    policy: str = Field(pattern="^(jia|yi)$")
+    channel: str | None = Field(default=None, pattern="^[ABab]$")
+
+
+class ClaimReleaseBody(BaseModel):
+    lot_id: int | None = None
+
+
+@router.post("/api/kettles/{kettle_no}/claim")
+def claim_kettle_card(
+    kettle_no: int,
+    body: ClaimBody,
+    user: dict[str, Any] = Depends(require_user),
+    db: Database = Depends(get_database),
+) -> JSONResponse:
+    """双路抢研磨釜占用的统一发牌口（inkgrind-13）。
+
+    policy=jia：事务内裁决，落败 409 且整笔回滚（牌匣零牌行）。
+    policy=yi：胜出原子升正为唯一 effective 牌；落败 202 留 shadow 排队条。
+    """
+    kettle = fetch_one(db.conn, "SELECT * FROM kettle_units WHERE kettle_no=?", (kettle_no,))
+    if not kettle:
+        raise HTTPException(status_code=404, detail="釜不存在")
+    lot = fetch_one(db.conn, "SELECT * FROM ink_lots WHERE id=?", (body.lot_id,))
+    if not lot:
+        raise HTTPException(status_code=404, detail="批次不存在")
+    try:
+        assert_kettle_wash_ready(kettle)
+    except WashGateError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    claim_conn = connect(db.path)
+    try:
+        result = issue_claim(
+            claim_conn,
+            kettle_no=kettle_no,
+            lot_id=body.lot_id,
+            policy=body.policy,
+            actor_username=user["username"],
+            actor_display=user.get("display_name", ""),
+            channel=body.channel.upper() if body.channel else None,
+        )
+    except KettleClaimError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    finally:
+        claim_conn.close()
+    status_code = 202 if result["outcome"] == "queued_shadow" else 200
+    return JSONResponse(status_code=status_code, content=result)
+
+
+@router.get("/api/kettles/{kettle_no}/claims")
+def get_kettle_claims(
+    kettle_no: int,
+    user: dict[str, Any] = Depends(require_user),
+    db: Database = Depends(get_database),
+) -> dict[str, Any]:
+    """分散釜服务的牌匣：二号釜的全部牌行、已生效牌与影子排队队。"""
+    kettle = fetch_one(db.conn, "SELECT kettle_no FROM kettle_units WHERE kettle_no=?", (kettle_no,))
+    if not kettle:
+        raise HTTPException(status_code=404, detail="釜不存在")
+    return list_claim_cards(db.conn, kettle_no)
+
+
+@router.post("/api/kettles/{kettle_no}/claim/release")
+def release_kettle_claim(
+    kettle_no: int,
+    body: ClaimReleaseBody,
+    user: dict[str, Any] = Depends(require_user),
+    db: Database = Depends(get_database),
+) -> dict[str, Any]:
+    """释放唯一正式牌；乙口径下队首影子条在同一事务内原子升正。"""
+    kettle = fetch_one(db.conn, "SELECT kettle_no FROM kettle_units WHERE kettle_no=?", (kettle_no,))
+    if not kettle:
+        raise HTTPException(status_code=404, detail="釜不存在")
+    claim_conn = connect(db.path)
+    try:
+        return release_claim(
+            claim_conn,
+            kettle_no=kettle_no,
+            lot_id=body.lot_id,
+            actor_username=user["username"],
+        )
+    except KettleClaimError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    finally:
+        claim_conn.close()
 
 
 class AlignBody(BaseModel):

@@ -41,6 +41,7 @@ def dispatch_queue(
                 "lot_id": row["id"],
                 "lot_code": row["lot_code"],
                 "hue_name": row["hue_name"],
+                "kettle_no": row["kettle_no"],
                 "label": dispatch_label(row),
                 "priority": row["priority"],
                 "schedulable": bool(row["schedulable"]),

@@ -426,3 +426,247 @@ a {
     max-height: 45vh;
   }
 }
+
+/* ===== inkgrind-13 · 二号釜双路抢占用 ===== */
+
+.login-hint {
+  margin-top: 0.9rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px dashed var(--ink-border);
+  border-radius: 10px;
+  background: rgba(155, 109, 255, 0.08);
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  line-height: 1.55;
+}
+
+.login-hint p {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.login-hint b {
+  color: var(--ink-amber);
+  font-weight: 600;
+}
+
+.error-banner.ok-banner {
+  background: rgba(94, 207, 138, 0.14);
+  border-color: var(--ink-success);
+  color: #c9f5da;
+}
+
+.kettle-occupancy {
+  margin-bottom: 0.9rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--ink-border);
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(232, 168, 73, 0.07), rgba(155, 109, 255, 0.07));
+}
+
+.occ-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+
+.occ-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--ink-amber);
+}
+
+.occ-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0.7rem;
+}
+
+.occ-kettle {
+  background: var(--ink-card);
+  border: 1px solid var(--ink-border);
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+}
+
+.occ-kettle.occ-idle {
+  opacity: 0.72;
+}
+
+.occ-kettle.occ-dual {
+  border-color: var(--ink-danger);
+  box-shadow: 0 0 0 1px rgba(255, 107, 122, 0.55), 0 0 18px rgba(255, 107, 122, 0.25);
+}
+
+.occ-kettle-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 0.45rem;
+}
+
+.occ-lamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.occ-lamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+  padding: 0.18rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--ink-border);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.lamp-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  background: #5a5168;
+}
+
+.occ-lamp-on {
+  border-color: rgba(232, 168, 73, 0.7);
+  color: #ffe2b0;
+}
+
+.occ-lamp-on .lamp-dot {
+  background: var(--ink-amber);
+  box-shadow: 0 0 8px 2px rgba(232, 168, 73, 0.75);
+  animation: lamp-pulse 1.6s ease-in-out infinite;
+}
+
+.occ-lamp-off {
+  color: var(--ink-muted);
+}
+
+.occ-lamp-off .lamp-dot {
+  background: #4a4258;
+}
+
+@keyframes lamp-pulse {
+  0%, 100% { box-shadow: 0 0 6px 1px rgba(232, 168, 73, 0.6); }
+  50% { box-shadow: 0 0 12px 3px rgba(232, 168, 73, 0.95); }
+}
+
+.occ-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.occ-queue-badge {
+  font-size: 0.68rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  border: 1px dashed var(--ink-violet);
+  color: #d3c2ff;
+  background: rgba(155, 109, 255, 0.12);
+}
+
+.occ-shadow {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  border: 1px dashed var(--ink-border);
+  border-radius: 8px;
+  padding: 0.12rem 0.45rem;
+  background: rgba(155, 109, 255, 0.06);
+}
+
+.occ-shadow em {
+  font-style: normal;
+  color: #c9b8f5;
+}
+
+.occ-wash {
+  margin-top: 0.45rem;
+}
+
+.occ-dual-flag {
+  margin-top: 0.45rem;
+  font-size: 0.74rem;
+  color: var(--ink-danger);
+  font-weight: 600;
+}
+
+.claim-tray {
+  margin: 0.7rem 0;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--ink-border);
+}
+
+.claim-tray h4,
+.claim-form h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.82rem;
+  color: var(--ink-violet);
+}
+
+.claim-card {
+  border: 1px solid var(--ink-border);
+  border-radius: 10px;
+  padding: 0.55rem 0.65rem;
+  margin-bottom: 0.5rem;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.claim-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.claim-no {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--ink-amber);
+  font-weight: 600;
+}
+
+.claim-effective {
+  border-color: rgba(232, 168, 73, 0.65);
+  box-shadow: inset 3px 0 0 var(--ink-amber);
+}
+
+.claim-shadow {
+  border-style: dashed;
+  border-color: rgba(155, 109, 255, 0.65);
+  box-shadow: inset 3px 0 0 var(--ink-violet);
+}
+
+.claim-released {
+  opacity: 0.55;
+}
+
+.claim-form {
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--ink-border);
+}
+
+.feed-details {
+  margin-top: 0.7rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--ink-border);
+}
+
+.feed-details summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin-bottom: 0.5rem;
+}
+
+.panel-card-wide {
+  grid-column: 1 / -1;
+}
